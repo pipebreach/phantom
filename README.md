@@ -22,7 +22,7 @@ Requires Python 3.11+. Zero runtime dependencies (stdlib only, by design).
 ```bash
 pip install phantom-scan
 # or, without installing:
-uvx phantom-scan scan requests==2.31.0
+uvx --from phantom-scan phantom scan requests==2.31.0
 
 # Scan a single package version
 phantom scan requests==2.31.0
