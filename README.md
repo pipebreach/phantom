@@ -86,7 +86,7 @@ jobs:
     permissions:
       security-events: write    # for SARIF upload
     steps:
-      - uses: pipebreach/phantom@aff52f497f09a1048f6b0f0a2cee1fb24da80cda # v0.5.0
+      - uses: pipebreach/phantom@0ae88bd6c987fb360bcd45f2744d2a9da13c0e19 # v0.6.0
         id: scan
         with:
           spec: mypkg==1.2.3    # e.g. derived from the release tag
