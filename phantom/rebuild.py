@@ -6,12 +6,13 @@ This EXECUTES the package's build (setup.py / build backend): untrusted,
 attacker-influenced code. It is opt-in and must only be run in a disposable
 environment (a fresh Codespace, a throwaway CI runner). When possible the build
 subprocess is placed in a network namespace with no interfaces (``unshare
---net``) so a malicious build cannot exfiltrate; if that is unavailable phantom
-reports that egress was NOT denied so the caller can judge the risk.
+--net``) so a malicious build cannot exfiltrate. If that is unavailable phantom
+refuses to build, unless the caller accepts the risk with ``allow_network``.
 """
 
 from __future__ import annotations
 
+import importlib.util
 import io
 import shutil
 import subprocess
@@ -49,10 +50,31 @@ def network_deny_prefix() -> list[str] | None:
     return None
 
 
-def rebuild_wheel_from_sdist(sdist: bytes, timeout: float = 300.0) -> RebuildResult:
-    """Extract an sdist, build a wheel from it, and return the wheel's files."""
+def rebuild_wheel_from_sdist(
+    sdist: bytes, timeout: float = 300.0, *, allow_network: bool = False
+) -> RebuildResult:
+    """Extract an sdist, build a wheel from it, and return the wheel's files.
+
+    Nothing is executed if the network cannot be denied to the build, unless
+    ``allow_network`` is set.
+    """
     prefix = network_deny_prefix()
     network_denied = prefix is not None
+    if not network_denied and not allow_network:
+        return RebuildResult(
+            None,
+            network_denied,
+            "cannot cut the build off from the network (needs Linux with a "
+            "working unshare), so nothing was run. In a disposable environment "
+            "with no secrets, pass --allow-network to build anyway",
+        )
+    if importlib.util.find_spec("build") is None:
+        return RebuildResult(
+            None,
+            network_denied,
+            "the build package is missing. Install it with: "
+            'pip install "phantom-scan[rebuild]"',
+        )
     with tempfile.TemporaryDirectory(prefix="phantom-rebuild-") as tmp:
         root = Path(tmp)
         src, out = root / "src", root / "out"

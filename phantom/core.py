@@ -59,13 +59,20 @@ class RebuildOutcome:
     network_denied: bool
 
 
-def rebuild(package: str, version: str, ecosystem: Ecosystem) -> RebuildOutcome:
+def rebuild(
+    package: str,
+    version: str,
+    ecosystem: Ecosystem,
+    *,
+    allow_network: bool = False,
+) -> RebuildOutcome:
     """Build a wheel from the published sdist and diff it against the published
     wheel. A finding means the published wheel contains code the sdist does not
     build, i.e. it was tampered after the source was cut. PyPI only.
 
-    WARNING: this executes the package's build. Run only in a disposable,
-    network-restricted environment.
+    WARNING: this executes the package's build. Run only in a disposable
+    environment. It refuses to build if it cannot deny network access, unless
+    ``allow_network`` is set.
     """
     fetcher = ecosystem.fetcher
     if not hasattr(fetcher, "fetch_sdist"):
@@ -79,7 +86,7 @@ def rebuild(package: str, version: str, ecosystem: Ecosystem) -> RebuildOutcome:
             f"{package}=={version}: no sdist published to rebuild from"
         )
 
-    built = rebuild_mod.rebuild_wheel_from_sdist(sdist)
+    built = rebuild_mod.rebuild_wheel_from_sdist(sdist, allow_network=allow_network)
     if built.files is None:
         raise PhantomError(f"rebuild failed: {built.detail}")
 

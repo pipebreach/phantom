@@ -127,7 +127,7 @@ def test_cli_rebuild_flag_routes_to_rebuild(capsys):
 @needs_build
 def test_rebuild_wheel_from_sdist_produces_module():
     sdist = _make_sdist({"demopkg/__init__.py": "VALUE = 1\n"})
-    result = rebuild.rebuild_wheel_from_sdist(sdist)
+    result = rebuild.rebuild_wheel_from_sdist(sdist, allow_network=True)
     assert result.files is not None, result.detail
     paths = {f.path for f in result.files}
     assert "demopkg/__init__.py" in paths
@@ -136,7 +136,7 @@ def test_rebuild_wheel_from_sdist_produces_module():
 @needs_build
 def test_rebuild_flags_wheel_injection():
     sdist = _make_sdist({"demopkg/__init__.py": "VALUE = 1\n"})
-    built = rebuild.rebuild_wheel_from_sdist(sdist)
+    built = rebuild.rebuild_wheel_from_sdist(sdist, allow_network=True)
     assert built.files is not None, built.detail
 
     injected = FileEntry(
@@ -151,3 +151,54 @@ def test_rebuild_flags_wheel_injection():
     evil = [f for f in outcome.findings if f.path == "demopkg/_evil.py"]
     assert len(evil) == 1
     assert evil[0].severity == Severity.CRITICAL
+
+
+@pytest.fixture
+def no_unshare(monkeypatch):
+    monkeypatch.setattr(rebuild, "network_deny_prefix", lambda: None)
+
+
+def _forbid_subprocess(monkeypatch):
+    def fail(*args, **kwargs):
+        raise AssertionError("the build must not run")
+
+    monkeypatch.setattr(rebuild.subprocess, "run", fail)
+
+
+def test_rebuild_runs_nothing_when_network_cannot_be_denied(no_unshare, monkeypatch):
+    _forbid_subprocess(monkeypatch)
+    result = rebuild.rebuild_wheel_from_sdist(_make_sdist({"demopkg/__init__.py": ""}))
+    assert result.files is None
+    assert "--allow-network" in result.detail
+
+
+def test_cli_rebuild_refuses_without_allow_network(no_unshare, monkeypatch, capsys):
+    _forbid_subprocess(monkeypatch)
+    registry = Registry()
+    sdist = _make_sdist({"demopkg/__init__.py": ""})
+    registry.register(_NoSdistEcosystem(_RebuildFetcher(sdist=sdist, published=[])))
+    assert cli.run(["scan", "demopkg==1.0", "--rebuild"], registry=registry) == 2
+    assert "nothing was run" in capsys.readouterr().err
+
+
+def test_cli_warns_before_a_build_with_network(no_unshare, monkeypatch, capsys):
+    seen = []
+
+    def fake(sdist, *, allow_network):
+        seen.append((allow_network, capsys.readouterr().err))
+        return rebuild.RebuildResult([], False, "ok")
+
+    monkeypatch.setattr(rebuild, "rebuild_wheel_from_sdist", fake)
+    registry = Registry()
+    registry.register(_NoSdistEcosystem(_RebuildFetcher(sdist=b"x", published=[])))
+    argv = ["scan", "demopkg==1.0", "--rebuild", "--allow-network"]
+    assert cli.run(argv, registry=registry) == 0
+    assert seen[0][0] is True
+    assert "with network access" in seen[0][1]
+
+
+def test_rebuild_says_how_to_install_the_build_package(no_unshare, monkeypatch):
+    _forbid_subprocess(monkeypatch)
+    monkeypatch.setattr(rebuild.importlib.util, "find_spec", lambda name: None)
+    result = rebuild.rebuild_wheel_from_sdist(b"", allow_network=True)
+    assert "phantom-scan[rebuild]" in result.detail

@@ -7,7 +7,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from phantom import __version__, audit as audit_mod, core
+from phantom import __version__, audit as audit_mod, core, rebuild as rebuild_mod
 from phantom.cache import DiskCache, default_cache_dir
 from phantom.errors import OutOfScopeError, PhantomError
 from phantom.registry import Registry, build_default_registry
@@ -55,7 +55,12 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="build a wheel from the published sdist and diff it against the "
         "published wheel (pypi only). EXECUTES the package build; run only in a "
-        "disposable, network-restricted environment.",
+        "disposable environment. Refuses to run if it cannot deny network access.",
+    )
+    scan.add_argument(
+        "--allow-network",
+        action="store_true",
+        help="with --rebuild: build even if network access cannot be denied",
     )
     _add_common_options(scan)
 
@@ -122,14 +127,15 @@ def _run_scan(args: argparse.Namespace, registry: Registry) -> int:
     try:
         ecosystem = registry.get(args.ecosystem)
         if args.rebuild:
-            outcome = core.rebuild(package, version, ecosystem)
-            result = outcome.result
-            if not outcome.network_denied:
+            if args.allow_network and rebuild_mod.network_deny_prefix() is None:
                 print(
-                    "warning: could not deny network to the build (unshare "
-                    "unavailable); run in a disposable environment",
+                    "warning: the build will run with network access",
                     file=sys.stderr,
+                    flush=True,
                 )
+            result = core.rebuild(
+                package, version, ecosystem, allow_network=args.allow_network
+            ).result
         else:
             result = core.scan(package, version, ecosystem)
     except OutOfScopeError as exc:

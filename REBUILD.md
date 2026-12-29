@@ -16,10 +16,19 @@ is attacker-influenced. Two protections apply, and you need both:
    exposed.
 2. **No network for the build.** phantom wraps the build subprocess in a network
    namespace with no interfaces (`unshare --net`) so a malicious build cannot
-   exfiltrate. If `unshare` is unavailable, phantom warns that egress was not
-   denied; treat that run as untrusted.
+   exfiltrate. If `unshare` is unavailable (macOS, Windows, some containers),
+   phantom refuses to build and runs nothing. `--allow-network` overrides that:
+   use it only on a disposable host with no secrets.
 
 Do not run `--rebuild` in an environment holding secrets you care about.
+
+## Install
+
+`--rebuild` needs a few packages that a normal scan does not:
+
+```bash
+pip install "phantom-scan[rebuild]"
+```
 
 ## Codespaces
 
