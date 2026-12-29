@@ -167,4 +167,8 @@ pytest                             # unit tests, fully offline
 PHANTOM_NETWORK_TESTS=1 pytest -m network   # integration tests against real PyPI/GitHub
 ```
 
+## License
+
+MIT. See [LICENSE](LICENSE).
+
 [pipebreach]: https://github.com/pipebreach
