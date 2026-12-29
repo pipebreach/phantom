@@ -40,6 +40,7 @@ phantom scan requests==2.31.0 --sarif   # for GitHub code scanning
 phantom scan mypkg==1.0.0 --index-url https://test.pypi.org/pypi
 
 # Assisted rebuild: build the wheel from the sdist and diff it (see REBUILD.md)
+# Needs: pip install "phantom-scan[rebuild]"
 phantom scan mypkg==1.0.0 --rebuild
 ```
 
@@ -130,9 +131,9 @@ The `--json` output is a versioned public contract (`schema_version`); breaking 
 `--rebuild` builds a wheel from the published sdist and diffs it against the
 published wheel, catching a wheel tampered after the source was cut even when
 the sdist is clean. It **executes the package's build**, so it is opt-in and
-must run in a disposable, network-restricted environment; phantom denies the
-build network access via `unshare --net` when available. Full details and the
-Codespaces setup are in [REBUILD.md](REBUILD.md).
+must run in a disposable environment. phantom cuts the build off from the
+network with `unshare --net` (Linux), and refuses to build if it cannot. Full
+details and the Codespaces setup are in [REBUILD.md](REBUILD.md).
 
 ## Library use
 

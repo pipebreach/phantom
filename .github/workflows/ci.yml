@@ -36,3 +36,23 @@ jobs:
         run: test "${{ steps.phantom.outputs.exit-code }}" = "0"
       - name: Assert SARIF was produced
         run: python3 -c "import json,sys; json.load(open('phantom-results.sarif'))"
+
+  rebuild-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: "3.13"
+      - run: python -m pip install ".[rebuild]"
+      # Ubuntu runners block the namespaces that unshare needs.
+      - name: Allow user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: The build namespace has no network
+        run: |
+          if unshare --map-root-user --net -- curl -sS --max-time 5 https://pypi.org -o /dev/null; then
+            echo "::error::the network was reachable"; exit 1
+          fi
+      # Without --allow-network, this passes only if the build was isolated.
+      - name: Rebuild our own release
+        run: phantom scan phantom-scan==0.5.0 --rebuild
